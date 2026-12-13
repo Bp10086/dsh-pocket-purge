@@ -1,0 +1,9 @@
+node_modules/
+*.bak-*
+*.log
+*.tgz
+.DS_Store
+audit.jsonl
+sess-dump.jsonl
+dist/
+.out/
