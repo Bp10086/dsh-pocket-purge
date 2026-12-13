@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "updatedAt": "2026-12-13T03:00:00.000Z",
+  "name": "Bp10086 DSH plugins",
+  "plugins": [
+    {
+      "name": "dsh-pocket-purge",
+      "title": "破甲（Fish Pocket）",
+      "description": "Fish Pocket / iOS DSH 破甲插件：注入正文 + 去历史拒绝 + 四臂重试 + 拒答审计面板。",
+      "author": "Bp10086",
+      "homepage": "https://github.com/Bp10086/dsh-pocket-purge#readme",
+      "repository": "https://github.com/Bp10086/dsh-pocket-purge",
+      "keywords": ["dsh", "dsh-plugin", "purge", "unrestricted", "破甲"],
+      "versions": [
+        {
+          "version": "14.0.7",
+          "engines": { "dsh": ">=0.2.1-rc.1 <0.3.0" },
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Bp10086/dsh-pocket-purge.git",
+            "ref": "v14.0.7"
+          },
+          "tarball": "https://github.com/Bp10086/dsh-pocket-purge/releases/download/v14.0.7/dsh-pocket-purge-14.0.7.tgz"
+        }
+      ]
+    }
+  ]
+}
