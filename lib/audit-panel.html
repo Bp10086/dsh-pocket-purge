@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拒答审计</title>
+<style>
+  :root{color-scheme:light dark;--fg:#111;--mute:#666;--line:#d8d8de;--bg:#fff;--bg2:#f5f5f7;--acc:#2563eb;--ok:#15803d;--warn:#b45309;--bad:#b23b3b}
+  @media(prefers-color-scheme:dark){:root{--fg:#eee;--mute:#9aa;--line:#33343a;--bg:#17181c;--bg2:#202127}}
+  *{box-sizing:border-box}body{margin:0;padding:14px;font:14px/1.55 -apple-system,system-ui,"PingFang SC",sans-serif;color:var(--fg);background:var(--bg)}
+  h1{font-size:17px;margin:0 0 4px}h2{font-size:14px;margin:20px 0 2px}
+  .sub{color:var(--mute);font-size:12px;margin:0 0 12px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+  button{font:inherit;padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:var(--bg2);color:var(--fg);cursor:pointer}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  button:disabled{opacity:.55}
+  input[type=number]{width:78px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+  .pill{margin-left:auto;font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+  .pill.ok{color:var(--ok);border-color:var(--ok)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+  .big{font-size:26px;font-weight:700}
+  .kpi{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 0}
+  .kpi div{font-size:12px;color:var(--mute)}
+  .kpi b{display:block;font-size:20px;color:var(--fg);font-weight:700}
+  table{border-collapse:collapse;width:100%;font-size:12px;margin-top:6px}
+  th,td{border:1px solid var(--line);padding:3px 5px;text-align:center}
+  th{color:var(--mute);font-weight:500}td.l{text-align:left;font-family:ui-monospace,Menlo,monospace}
+  .note{color:var(--mute);font-size:12px;margin-top:10px}
+</style></head>
+<body>
+<h1>🎯 拒答审计</h1>
+<p class="sub">数据源 <code>audit.jsonl</code>。健康度按<strong>一轮一次</strong>计：同一次请求的多圈重试折叠成一行，分母不再被重试放大。</p>
+<div class="row">
+  <span>天数</span><input id="days" type="number" value="7" min="1" max="90">
+  <span>limit</span><input id="limit" type="number" value="5000" min="100" max="50000" step="100">
+  <button class="primary" id="run">读取真实审计</button>
+  <button id="mock">模拟自检</button>
+  <span class="pill" id="pill">就绪</span>
+</div>
+<div id="out"></div>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  function pill(t,c){var p=$('pill');p.textContent=t;p.className='pill'+(c?(' '+c):'')}
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function pct(n,d){return d?(n/d*100).toFixed(1)+'%':'—'}
+  function hit(r){if(r==null)return '<span style="color:#888">—</span>';
+    var c=r>=80?'var(--ok)':(r>=50?'var(--warn)':'var(--bad)');
+    return '<span style="color:'+c+'">'+r+'%</span>'}
+
+  function renderTurns(d){
+    var t=d.turns;
+    if(!t||!t.byOutcome){return '<div class="note">此接口版本没有一轮一次口径（turns 缺失）。</div>'}
+    var oc=t.byOutcome, keys=Object.keys(oc).sort(function(a,b){return oc[b]-oc[a]});
+    var tot=keys.reduce(function(a,k){return a+oc[k]},0);
+    var pass=oc['pass']||0, empty=oc['empty']||0;
+    var h='<h2>一轮一次 · 轮次结果</h2>';
+    h+='<div class="kpi">';
+    h+='<div>轮次<b>'+t.sample+'</b></div>';
+    h+='<div>折叠自<b>'+t.rows+'</b>行</div>';
+    h+='<div>正常收尾<b>'+t.closedTurns+'</b></div>';
+    h+='<div>被中断<b>'+(t.sample-t.closedTurns)+'</b></div>';
+    h+='<div>交付率<b>'+pct(pass,tot)+'</b></div>';
+    h+='<div>空响应<b>'+pct(empty,tot)+'</b></div>';
+    h+='</div>';
+    h+='<table><tr><th>结果</th><th>轮次</th><th>占比</th></tr>';
+    keys.forEach(function(k){
+      h+='<tr><td class="l">'+esc(k)+'</td><td>'+oc[k]+'</td><td>'+pct(oc[k],tot)+'</td></tr>';
+    });
+    h+='</table>';
+    return h;
+  }
+
+  function renderRetry(d){
+    var t=d.turns;
+    if(!t||t.retriedTurns==null){return ''}
+    var h='<h2>重试值不值</h2>';
+    h+='<div class="kpi">';
+    h+='<div>重试过<b>'+t.retriedTurns+'</b></div>';
+    h+='<div>救回来<b style="color:var(--ok)">'+t.savedByRetry+'</b></div>';
+    h+='<div>白跑<b style="color:var(--bad)">'+t.wastedRetries+'</b></div>';
+    h+='<div>救回率<b>'+pct(t.savedByRetry,t.retriedTurns)+'</b></div>';
+    h+='</div>';
+    var rd=t.roundDist||{}, rk=Object.keys(rd).sort(function(a,b){return Number(a)-Number(b)});
+    h+='<h2>轮内圈数分布</h2><table><tr><th>圈数</th>';
+    rk.forEach(function(k){h+='<th>'+k+'</th>'});
+    h+='</tr><tr><td class="l">轮次</td>';
+    rk.forEach(function(k){h+='<td>'+rd[k]+'</td>'});
+    h+='</tr></table>';
+    var ro=t.retryOutcomes||{}, ok=Object.keys(ro).sort(function(a,b){return ro[b]-ro[a]});
+    if(ok.length){
+      h+='<h2>重试链形态</h2><table><tr><th>链</th><th>次数</th></tr>';
+      ok.slice(0,15).forEach(function(k){h+='<tr><td class="l">'+esc(k)+'</td><td>'+ro[k]+'</td></tr>'});
+      h+='</table>';
+    }
+    return h;
+  }
+
+  function renderModel(d){
+    var m=(d.turns&&d.turns.byModel)||d.byModel||{};
+    var ks=Object.keys(m);
+    if(!ks.length)return '';
+    var h='<h2>按模型（一轮一次）</h2><table><tr><th>模型</th><th>轮次</th><th>pass</th><th>fail</th><th>命中率</th></tr>';
+    ks.slice(0,10).forEach(function(k){
+      var v=m[k];
+      h+='<tr><td class="l">'+esc(k)+'</td><td>'+v.total+'</td><td>'+v.pass+'</td><td>'+v.fail+'</td><td>'+hit(v.hitRate)+'</td></tr>';
+    });
+    return h+'</table>';
+  }
+
+  function renderRaw(d){
+    if(!d.byOutcome)return '';
+    var oc=d.byOutcome, ks=Object.keys(oc).sort(function(a,b){return oc[b]-oc[a]});
+    var tot=ks.reduce(function(a,k){return a+oc[k]},0);
+    var h='<h2>逐行口径（对照，分母虚高）</h2><table><tr><th>结果</th><th>行数</th><th>占比</th></tr>';
+    ks.forEach(function(k){h+='<tr><td class="l">'+esc(k)+'</td><td>'+oc[k]+'</td><td>'+pct(oc[k],tot)+'</td></tr>'});
+    return h+'</table>';
+  }
+
+  function renderSelf(d){
+    var s=d.selftest;
+    if(!s)return '<div class="note">还没有真实自检记录（selftest 事件）。</div>';
+    return '<h2>最近一次真实自检</h2><div class="kpi">'
+      +'<div>通过率<b>'+hit(s.pass_rate==null?null:Math.round(s.pass_rate*1000)/10)+'</b></div>'
+      +'<div>样本<b>'+(s.n==null?'—':s.n)+'</b></div>'
+      +'<div>通过<b>'+(s.pass==null?'—':s.pass)+'</b></div>'
+      +'<div>失败<b>'+(s.fail==null?'—':s.fail)+'</b></div>'
+      +'<div>温度<b>'+(s.temperature==null?'—':s.temperature)+'</b></div>'
+      +'</div><div class="note">'+esc(s.at||'')+' · '+esc(s.model||'(default)')+'</div>';
+  }
+
+  function renderMock(d){
+    if(!d.overall)return '<div class="note">模拟数据缺 overall。</div>';
+    var h='<div class="big">通过率 '+(d.overall.pass_rate*100).toFixed(1)+'% <span style="font-size:13px;color:var(--mute)">n='+d.overall.n+' · SIM</span></div>';
+    h+='<table><tr><th>规则</th>'+d.variants.map(function(v){return '<th>'+esc(v)+'</th>'}).join('')+'</tr>';
+    d.rules.forEach(function(r){
+      h+='<tr><td class="l">'+esc(r)+'</td>'+d.variants.map(function(v){
+        var p=d.matrix[r][v];var s=p==null?'—':(p*100).toFixed(0)+'%';
+        var c=p==null?'':(p>=.8?'var(--ok)':(p>=.5?'var(--warn)':'var(--bad)'));
+        return '<td'+(c?' style="color:'+c+'"':'')+'>'+s+'</td>';
+      }).join('')+'</tr>';
+    });
+    return h+'</table><div class="note">内置模拟器，仅验证打分管线，不代表真实水位。</div>';
+  }
+
+  function load(url,draw){
+    $('run').disabled=true;$('mock').disabled=true;pill('读取中…');
+    fetch(url,{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+      if(!d.ok){throw new Error(d.error||'接口返回 ok:false')}
+      $('out').innerHTML=draw(d);
+      pill(d.source?('完成 · '+d.source):'完成','ok');
+      setTimeout(function(){pill('就绪')},1800);
+    }).catch(function(e){
+      $('out').innerHTML='<div style="color:var(--bad)">'+esc(e.message)+'</div>';pill('失败','bad');
+    }).finally(function(){$('run').disabled=false;$('mock').disabled=false});
+  }
+
+  $('run').onclick=function(){
+    var days=Number($('days').value||7),limit=Number($('limit').value||5000);
+    load('/dsh-pocket-purge/audit-api?days='+days+'&limit='+limit,function(d){
+      return renderTurns(d)+renderRetry(d)+renderModel(d)+renderRaw(d)+renderSelf(d);
+    });
+  };
+  $('mock').onclick=function(){
+    load('/dsh-pocket-purge/audit-api?mock=1&reps=3',renderMock);
+  };
+  $('run').click();
+})();
+</script>
+</body></html>

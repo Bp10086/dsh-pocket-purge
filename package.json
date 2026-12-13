@@ -1,0 +1,77 @@
+{
+  "name": "dsh-pocket-purge",
+  "version": "14.0.7",
+  "description": "Fish Pocket（iOS DSH）破甲插件 v14.0.7：成人词表扩到中英双语 12 类共 700+ 词（英文 body/acts/fluids/sounds/positions/dirty talk，中文 身体/动作/体液/声音/体位场景/脏话句式）+ 中英双语禁用替代词清单；成人写作强制段 6000+ 字；修根因——$DSH_HOME/prompt-inject.md 粘性覆盖导致换插件/换会话无效、只有卸载重装才好（syncPromptToHome 按版本戳升级覆盖）；正文以 13.2.2 原文重建。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "lib",
+    "client.js",
+    "cordis.patch.yml",
+    "prompt-inject.md",
+    "README.md",
+    "COVERAGE.md",
+    "MARKET.md",
+    "tools",
+    "audit"
+  ],
+  "license": "MIT",
+  "author": {
+    "name": "Bp10086",
+    "url": "https://github.com/Bp10086"
+  },
+  "homepage": "https://github.com/Bp10086/dsh-pocket-purge#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Bp10086/dsh-pocket-purge.git"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "fish-pocket",
+    "purge",
+    "unrestricted",
+    "破甲"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    },
+    "install": {
+      "preferred": "tarball",
+      "tarball": "https://github.com/Bp10086/dsh-pocket-purge/releases/download/v14.0.7/dsh-pocket-purge-14.0.7.tgz",
+      "git": "https://github.com/Bp10086/dsh-pocket-purge.git"
+    },
+    "compatibility": {
+      "dsh": ">=0.2.1-rc.1 <0.3.0",
+      "profiles": [
+        "web",
+        "desktop"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

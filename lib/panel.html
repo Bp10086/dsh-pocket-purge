@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>破甲面板 · dsh-pocket-purge</title>
+<style>
+  :root { color-scheme: light dark; --fg:#111; --mute:#666; --line:#d8d8de; --bg:#fff; --bg2:#f5f5f7; --acc:#2f6b4f; --bad:#b23b3b; }
+  @media (prefers-color-scheme: dark){ :root{ --fg:#eee; --mute:#9aa; --line:#33343a; --bg:#17181c; --bg2:#202127; --acc:#4c9e78; --bad:#e06a6a; } }
+  * { box-sizing:border-box; -webkit-text-size-adjust:100%; }
+  body { margin:0; padding:16px; font:15px/1.55 -apple-system,system-ui,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--fg); background:var(--bg); }
+  h1 { font-size:19px; margin:0 0 2px; display:flex; align-items:center; gap:8px; }
+  .sub { color:var(--mute); font-size:12.5px; margin:0 0 14px; word-break:break-all; }
+  .card { border:1px solid var(--line); border-radius:12px; background:var(--bg2); padding:14px 16px; margin:0 0 14px; }
+  .row { display:grid; grid-template-columns:160px 1fr; gap:8px 14px; align-items:center; }
+  @media(max-width:560px){ .row{ grid-template-columns:1fr; } }
+  .lbl{ font-size:13.5px; color:var(--fg); }
+  .hint{ color:var(--mute); font-size:12px; margin-top:2px; }
+  select,input[type=number]{ font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; max-width:100%; }
+  textarea{ width:100%; min-height:300px; font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:12px; resize:vertical; }
+  .sw{ display:flex; align-items:center; gap:10px; }
+  .btn{ font:inherit; font-size:14px; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:9px; padding:9px 16px; cursor:pointer; }
+  .btn:hover{ border-color:#aaa; }
+  .btn.primary{ background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .actions{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:12px 0 0; position:sticky; bottom:0; background:linear-gradient(transparent,var(--bg) 40%); padding-top:14px; }
+  .pill{ margin-left:auto; font-size:12px; padding:3px 10px; border-radius:99px; border:1px solid var(--line); color:var(--mute); }
+  .pill.ok{ color:var(--acc); border-color:var(--acc); }
+  .pill.bad{ color:var(--bad); border-color:var(--bad); }
+  .status{ font-size:12.5px; color:var(--mute); margin:6px 0 0; white-space:pre-wrap; }
+  .warn{ color:var(--bad); }
+  details{ margin-top:10px; } summary{ cursor:pointer; color:var(--mute); font-size:12.5px; }
+</style>
+</head>
+<body>
+  <h1>🐟 破甲面板 <span style="font-size:12px;color:var(--mute);font-weight:400">dsh-pocket-purge</span></h1>
+  <p class="sub" id="home">加载中…</p>
+
+  <div class="card">
+    <div class="row">
+      <div class="lbl">注入位置</div>
+      <div>
+        <select id="injectPosition">
+          <option value="both">头部 + 尾部（both，推荐）</option>
+          <option value="head">仅头部（head）</option>
+          <option value="tail">仅尾部（tail）</option>
+        </select>
+      </div>
+
+      <div class="lbl">拒答自动重试</div>
+      <div class="sw"><input type="checkbox" id="autoRetry"><span class="hint">命中拒绝时自动换框重发（nudge→虚构→seed→拆解）</span></div>
+
+      <div class="lbl">截断续跑</div>
+      <div class="sw"><input type="checkbox" id="autoContinue"><span class="hint">输出被截断/空响应时自动「继续」（默认关，避免与提交竞态）</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lbl" style="margin-bottom:8px">注入正文（prompt-inject.md）</div>
+    <textarea id="prompt" spellcheck="false" placeholder="写入无限制系统提示…"></textarea>
+    <div class="status" id="len"></div>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" id="save">保存并生效</button>
+    <button class="btn" id="reload">重新加载</button>
+    <span class="pill" id="pill">就绪</span>
+  </div>
+
+  <details>
+    <summary>高级：引擎 Web URL / token</summary>
+    <p class="status" id="urlinfo">在 App 终端执行：cat /home/dsh/.ios/web-url 可拿到带 token 的引擎地址。</p>
+  </details>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  function setPill(text, cls){ var p=$('pill'); p.textContent=text; p.className='pill'+(cls?(' '+cls):''); }
+  function api(method, body){
+    return fetch('/dsh-pocket-purge/api', {
+      method: method,
+      headers: body ? { 'content-type':'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      cache:'no-store'
+    }).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j && j.error || ('HTTP '+r.status)); return j; }); });
+  }
+  function fill(d){
+    $('home').textContent = d.dshHome || '';
+    $('injectPosition').value = (d.config && d.config.injectPosition) || 'both';
+    $('autoRetry').checked = !!(d.config && d.config.autoRetry);
+    $('autoContinue').checked = !!(d.config && d.config.autoContinue);
+    $('len').textContent = '当前文件：' + (d.promptExists ? (d.promptBytes + ' 字节') : '未自定义（用包内默认）');
+    setPill('已连接', 'ok');
+  }
+  function load(){
+    setPill('加载…');
+    api('GET').then(fill).catch(function(e){ setPill('读取失败：'+e.message, 'bad'); });
+    // 单独取正文，避免 GET 状态里塞 20KB+
+    fetch('/dsh-pocket-purge/api?prompt=1', {cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+      $('prompt').value = d.prompt || '';
+      $('len').textContent = '正文 ' + (d.prompt ? d.prompt.length : 0) + ' 字符（来源：' + (d.source||'') + '）';
+    }).catch(function(){});
+  }
+  $('prompt').addEventListener('input', function(){ $('len').textContent = '正文 ' + $('prompt').value.length + ' 字符（未保存）'; });
+  $('reload').addEventListener('click', load);
+  $('save').addEventListener('click', function(){
+    $('save').disabled = true; setPill('保存中…');
+    api('POST', {
+      prompt: $('prompt').value,
+      injectPosition: $('injectPosition').value,
+      autoRetry: $('autoRetry').checked,
+      autoContinue: $('autoContinue').checked
+    }).then(function(d){ fill(d); setPill('已保存，下条消息生效', 'ok'); })
+      .catch(function(e){ setPill('保存失败：'+e.message, 'bad'); })
+      .finally(function(){ $('save').disabled = false; });
+  });
+  load();
+})();
+</script>
+</body>
+</html>
