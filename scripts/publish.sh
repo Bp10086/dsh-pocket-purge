@@ -21,7 +21,7 @@ if [ -z "${GH_TOKEN:-}" ]; then
   if [ -f "$SECRETS" ]; then
     GH_TOKEN=$(node -e "
       const fs=require('fs');
-      const s=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));
+      const s=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
       const it=(s.secrets||[]).find(x=>x.name==='GITHUB_TOKEN');
       process.stdout.write(it?it.value:'');
     " "$SECRETS")
@@ -33,14 +33,14 @@ fi
 if [ -n "$NEW_VER" ]; then
   node -e "
     const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));
-    p.version=process.argv[1];
+    p.version=process.argv[2];
     p.dsh.install.tarball='https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/v'+p.version+'/$REPO_NAME-'+p.version+'.tgz';
     fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
   " "$NEW_VER"
   node -e "
     const fs=require('fs');const j=JSON.parse(fs.readFileSync('index.json','utf8'));
     const v=j.plugins[0].versions[0];
-    v.version=process.argv[1]; v.source.ref='v'+process.argv[1];
+    v.version=process.argv[2]; v.source.ref='v'+process.argv[2];
     v.tarball='https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/v'+v.version+'/$REPO_NAME-'+v.version+'.tgz';
     fs.writeFileSync('index.json',JSON.stringify(j,null,2)+'\n');
   " "$NEW_VER"
